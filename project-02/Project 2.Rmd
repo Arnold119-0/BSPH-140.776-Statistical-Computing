@@ -1,0 +1,119 @@
+Project2
+```{r}
+library(tidyverse)
+
+rainfall <- readRDS("data/tuesdata_rainfall.RDS")
+temperature <- readRDS("data/tuesdata_temperature.RDS")
+```
+
+Part1A:
+```{r}
+Exp <- function(x, k) {
+  Part1E<-1
+    for(i in 1:k){
+      Part1E<- Part1E+x^i/factorial(i)
+    }
+  print(Part1E)
+}
+```
+Part 1B
+```{r}
+sample_mean <- function(x) {
+  N=length(x)
+  Part1m<-0
+  for(i in x){
+    Part1m<-Part1m+i
+   }
+   Part1m<-Part1m/N
+   return(Part1m)
+}
+
+sample_sd <- function(x) {
+  N=length(x)
+  Part1sd<-0
+  for(i in x){
+    Part1sd<-Part1sd+(i-sample_mean(x))^2
+   }
+   Part1sd<- sqrt(Part1sd/(N-1))
+   return(Part1sd)
+}
+```
+
+Part1c
+```{r}
+calculate_CI <- function(x, conf = 0.95) {
+    alpha <- 1-conf
+    N=length(x)
+    degrees_freedom<- N-1
+    t_score <- qt(p = alpha / 2, df = degrees_freedom, lower.tail = FALSE)
+    SE<-sample_sd(x)/sqrt(N)
+      Upper_bound<-sample_mean(x)+t_score*SE
+      Lower_bound<-sample_mean(x)-t_score*SE
+        return(c(lower_bound = Lower_bound, upper_bound = Upper_bound))
+}
+```
+
+Part2
+```{r load-project-data}
+df<-rainfall|>drop_na()|>mutate(date=ymd(paste(year, month, day, sep = "-")),city_name = str_to_upper(city_name))|>select(-month,-day)|>
+  inner_join(temperature,by = c("city_name", "date"))
+```
+
+Part3A
+```{r}
+temperature_plot <-df|>filter(year >= 2014)|>
+  ggplot(aes(x = date,y = temperature,color = temp_type)) +
+  geom_line(linewidth = 0.25,na.rm = TRUE) +facet_wrap(~ city_name, ncol = 2) +
+  scale_colour_manual(values = c("max" = "#B5462F","min" = "#2369A1")) +
+  labs(title = "Minimum and maximum temperatures, 2014 onward",subtitle = "Temperatures show repeated seasonal cycles across cities",x = "Date",y = "Temperature (degrees Celsius)",color = "Temperature type") +theme_bw()
+
+temperature_plot
+```
+
+Part3B
+```{r}
+CitynYearPlot<-function(city_name, year){
+  selected_city <- str_to_upper(city_name)
+  selected_year <- year
+  Plotcheck<-df|>filter(city_name==selected_city, year==selected_year)
+  
+  if (nrow(Plotcheck) == 0) {
+    stop("No observations exist for this city and year.")
+  }
+    Rainplot<-Plotcheck|>ggplot(aes(log(rainfall)))+ geom_histogram()+
+    labs(title = paste("Rainfall distribution:",selected_city,selected_year),x="log of rainfall measured in mm",
+      y = "Number of matched records")
+    Rainplot
+}
+```
+
+Explanation: 
+I designed this function to take a city name and a year so that the same function can create plots for different city-year combinations. It converts the city name to uppercase first to match the dataset and stores the filtered observations in a vector called Plotcheck. If no observations match, the function uses stop() to display an error. Otherwise, it returns a histogram of log rainfall. Zero-rainfall values are removed from the logarithmic axis because log(0) is negative infinity. 
+```{r}
+CitynYearPlot(city_name = "PERTH", year = 2000)
+```
+
+Part4a 
+```{r}
+rain_df <- df |>filter(year >= 2014) |>group_by(city_name, year) |>
+  summarise(
+    mean_rainfall = sample_mean(rainfall),
+    sd_rainfall = sample_sd(rainfall),
+    lower_bound = calculate_CI(rainfall)["lower_bound"],
+    upper_bound = calculate_CI(rainfall)["upper_bound"]
+    )
+print(rain_df, n = 30, width = Inf)
+```
+
+Part4b
+```{r}
+rainfall_ci_plot <- ggplot(rain_df,aes(x = year,y = mean_rainfall))+geom_line(color = "#2369A1") +geom_point(color = "#2369A1",size = 2)+
+geom_errorbar(aes(ymin = lower_bound,ymax = upper_bound),width = 0.15)+ facet_wrap(~ city_name, ncol = 2)+
+  labs(subtitle = "Perth has the highest means in 2014-2018 but not 2019",title = "Mean recorded rainfall and 95% t intervals, 2014-2019", x = "Year",y = "Mean recorded rainfall (mm)")+theme_bw()
+rainfall_ci_plot
+```
+
+```{r}
+options(width = 120)
+sessioninfo::session_info()
+```

@@ -1,0 +1,220 @@
+---
+title: "Project 3: Album Sales and Lyric Sentiment"
+author: "Ruhe LI"
+---
+
+```{r setup, message=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.width = 8, fig.height = 5)
+
+library(tidyverse)
+library(lubridate)
+library(here)
+
+here::i_am("project3.Rmd")
+```
+
+```{r load-data, message=FALSE}
+base_url <- "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2020/2020-09-29/"
+if (!file.exists(here("data", "b_lyrics.RDS"))) {
+  saveRDS(readr::read_csv(paste0(base_url, "beyonce_lyrics.csv")),
+          here("data", "b_lyrics.RDS"))
+}
+if (!file.exists(here("data", "ts_lyrics.RDS"))) {
+  saveRDS(readr::read_csv(paste0(base_url, "taylor_swift_lyrics.csv")),
+          here("data", "ts_lyrics.RDS"))
+}
+b_lyrics <- readRDS(here("data", "b_lyrics.RDS"))
+ts_lyrics <- readRDS(here("data", "ts_lyrics.RDS"))
+sales <- readRDS(here("data", "sales.RDS"))
+```
+
+Part 1A 
+```{r}
+sales_filtered <- sales %>%
+  mutate(
+    released = str_replace(
+      string = released,
+      pattern = " \\([A-Z]+\\)\\[[0-9]+\\]",
+      replace = ""
+    ),
+    released = mdy(released),
+    country = fct_collapse(
+      country,
+      World = c("WW", "World")
+    ),
+    sales = sales / 1000000
+  ) %>%
+  filter(country %in% c("UK", "US", "World")) %>%
+  mutate(
+    country = factor(
+      country,
+      levels = c("UK", "US", "World")
+    )
+  )
+sales_filtered
+```
+
+Part 1B
+```{r part-1b}
+Today=today()
+sales_us=sales_filtered|>filter(country=="US")|>mutate(
+  years_since_release= year(Today)-year(released)
+)
+sales_us
+release_summary <- sales_us|>
+  group_by(artist)|>
+  summarize(
+    most_recent = range(years_since_release)[1],
+    oldest = max(years_since_release),
+    median_years = median(years_since_release)
+  )
+
+release_summary
+```
+
+Part 1C
+```{r}
+Total_sale <- sales_filtered |>group_by(artist, country) |>summarise(total_sale = sum(sales))
+Total_sale 
+sales_percent <- Total_sale |>group_by(artist)|>mutate(percent_sales = total_sale / sum(total_sale) * 100)
+sales_percent
+
+plot1c=ggplot(sales_percent,
+  aes(x = artist,y = percent_sales,fill = country)) +geom_col() +
+  labs(title = "Album sales by artist and country",x = "Artist",y = "Album sales (%)",fill = "Country",subtitle = "Talyor swift have a higher US sale component in her \n total album sell compare to beyonce")+theme(plot.subtitle = element_text(size = 10))
+plot1c
+```
+
+Part 1D
+
+Create an ordered horizontal bar chart with artist colors.
+
+```{r}
+sales_world=sales_filtered|>filter(country == "World") |>mutate(
+    title = fct_reorder(title, sales))
+
+plot1D=ggplot(sales_world,
+  aes(x = sales,y = title,fill = artist )) +
+  geom_col() +
+  labs(title = "Worldwide sales of studio albums",
+    x = "Album sales (millions)", y = "Album",fill = "Artist",subtitle = "Worldwide album sales ordered from highest to lowest")+theme(plot.subtitle = element_text(size = 8))
+    plot1D
+```
+
+Part 1E
+
+Plot sales against release date with one row of panels per market.
+
+```{r}
+plot1e=ggplot(sales_filtered,aes(x = released,y = sales,color = artist)
+) + geom_point() +
+  facet_grid(country ~ .) +
+  labs(title = "Album sales by release date",x = "Release date",y = "Album sales (millions)",
+    color = "Artist",subtitle ="Sales by release date, shown separately for each market")+theme(plot.subtitle = element_text(size = 10))
+    plot1e
+
+```
+
+Part 2A
+
+```{r}
+library(tidytext)
+ts_lines=ts_lyrics|>unnest_tokens(output = line,input = Lyrics,token = stringr::str_split,pattern = "\n")
+ts_hello =ts_lines|>filter(str_detect(line, "hello"))
+
+print(ts_hello,n = Inf,width = Inf)
+nrow(ts_hello )
+ts_goodbye= ts_lines|>filter(str_detect(line,"goodbye"))
+print(ts_goodbye,n = Inf,width = Inf)
+nrow(ts_goodbye )
+```
+
+Part 2B
+
+```{r}
+b_hello =b_lyrics|>filter(str_detect(line, regex("hello",ignore_case = TRUE)))
+print(b_hello,n = Inf,width = Inf)
+nrow(b_hello )
+b_goodbye= b_lyrics|>filter(str_detect(line,regex("goodbye", ignore_case = TRUE)))
+print(b_goodbye,n = Inf,width = Inf)
+nrow(b_goodbye )
+```
+
+Part 2C
+
+```{r}
+library(wordcloud)
+b_top25 <- b_lyrics |>
+  unnest_tokens(output = word,input = line) |>
+  anti_join(stop_words, by = "word") |>
+  count(word) |>
+  left_join(get_sentiments("bing"), by = "word") |>
+  arrange(desc(n)) |>
+  head(n = 25)
+
+plot2c=ggplot(b_top25,aes(x = n,y = fct_reorder(word, n),fill = sentiment)) +
+  geom_col() +labs(title = "Beyoncé: 25 most frequent words",x = "Word frequency",
+    y = "Word",fill = "Sentiment",subtitle ="Love has the overall positive sentiment and \ncarzy has overall negative")+theme(plot.subtitle = element_text(size = 10))+theme(plot.subtitle = element_text(size = 8))
+plot2c
+
+b_top25|>with(wordcloud(word,n,max.words = 25))
+title("Beyoncé: 25 most frequent words\nWord size represents frequency, stopwords removed")
+b_top25
+```
+
+Part 2D
+
+```{r}
+library(wordcloud)
+ts_top25 <- ts_lyrics |>
+  unnest_tokens(output = word,input = Lyrics) |>
+  anti_join(stop_words, by = "word") |>
+  count(word) |>
+  left_join(get_sentiments("bing"), by = "word") |>
+  arrange(desc(n)) |>
+  head(n = 25)
+
+plot2d=ggplot(ts_top25,aes(x = n,y = fct_reorder(word, n),fill = sentiment)) +
+  geom_col() +labs(title = "Taylor Swift: 25 most frequent words",x = "Word frequency",
+    y = "Word",fill = "Sentiment",subtitle ="Love has the overall positive sentiment and \n bad,shake, and break is negative")
+plot2d
+
+ts_top25|>with(wordcloud(word,n,max.words = 25))
+title("Taylor Swift: 25 most frequent words\nWord size represents frequency, stopwords removed")
+ts_top25
+```
+
+Part 2E
+```{r}
+ts_afinn <- ts_lyrics |>
+  unnest_tokens(output = word,input = Lyrics) |>
+  anti_join(stop_words, by = "word") |>
+  count(Album,word) |>
+  left_join(get_sentiments("afinn"), by = "word")
+
+ts_sentiment <- ts_afinn |>
+  group_by(Album) |>
+  summarise(average_sentiment = mean(value,na.rm = TRUE)) |>
+  rename(title = Album) |>
+  mutate(title = str_to_title(title))
+
+ts_sentiment
+
+ts_sales <- sales_filtered |>
+  filter(country == "US",artist == "Taylor Swift") |>
+  left_join(ts_sentiment, by = "title")
+
+plot2e=ggplot(ts_sales,aes(x = released,y = average_sentiment)) +
+  geom_line(aes(y = 0)) +
+  geom_point(aes(size = sales)) +labs(title = "Taylor Swift: album sentiment over time",
+    subtitle = "Distinct words scored with AFINN\n point size shows sales",
+    x = "Release date",y = "Average AFINN sentiment score",
+    size = "sales (millions)")
+plot2e
+```
+Using the average AFINN score of distinct matched words, Taylor swift's Taylor swift and Fearless have slightly positive sentiment, while the later released album have a negative average. The lowest sentmiment comes from album 1989. 
+
+
+```{r session-info}
+sessioninfo::session_info()
+```

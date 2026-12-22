@@ -1,0 +1,14 @@
+.DS_Store
+.Rproj.user/
+.Rhistory
+.Rapp.history
+.RData
+.Renviron
+.env
+.env.*
+*.bundle
+*.code-workspace
+.quarto/
+*_cache/
+project-03/data/b_lyrics.RDS
+project-03/data/ts_lyrics.RDS

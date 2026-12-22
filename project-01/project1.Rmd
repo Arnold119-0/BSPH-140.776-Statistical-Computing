@@ -1,0 +1,246 @@
+---
+title: "Project 1"
+---
+
+```{r setup, message=FALSE}
+library("here")
+here::i_am("project1.Rmd")
+library("tidyverse")
+
+# tests if a directory named "data" exists locally
+if (!dir.exists(here("data"))) {
+    dir.create(here("data"))
+}
+
+# saves data only once (not each time you knit a R Markdown)
+if (!file.exists(here("data", "chocolate.RDS"))) {
+    url_csv <- "https://raw.githubusercontent.com/rfordatascience/tidytuesday/main/data/2022/2022-01-18/chocolate.csv"
+    chocolate <- readr::read_csv(url_csv)
+
+    # save the file to RDS objects
+    saveRDS(chocolate, file = here("data", "chocolate.RDS"))
+}
+
+# Load the saved data every time the report runs
+chocolate <- readRDS(here("data", "chocolate.RDS"))
+```
+
+Part 1
+
+10 bins
+
+```{r histogram-10}
+plot10=ggplot(chocolate, aes(x = rating))+geom_histogram(bins = 10, color = "white") +
+  labs(title = "Distribution of chocolate ratings: 10 bins",x = "Rating",y = "Number of reviews")
+  plot10
+```
+
+15 bins
+
+```{r histogram-15}
+plot15=ggplot(chocolate, aes(x = rating)) +geom_histogram(bins = 15, color = "white") +
+  labs(title = "Distribution of chocolate ratings: 15 bins",x = "Rating",y = "Number of reviews")
+  plot15
+```
+
+20 bins
+
+```{r histogram-20}
+plot20=ggplot(chocolate, aes(x = rating)) + geom_histogram(bins = 20, color = "white") +
+  labs( title = "Distribution of chocolate ratings: 20 bins",x = "Rating",y = "Number of reviews")
+  plot20
+```
+
+25 bins
+
+```{r histogram-25}
+plot25=ggplot(chocolate, aes(x = rating)) +geom_histogram(bins = 25, color = "white") +
+    labs(title = "Distribution of chocolate ratings: 25 bins", x = "Rating",y = "Number of reviews")
+  plot25
+```
+
+My choice
+
+I chose the histogram with 15 bins because it balances detail and readability. The 10bins histogram hide some difference between scores. In the 20 or 25 bins, the narrower intervals show the distribution appear to be more fragmented. The 15bin hist makes the overall pattern esazy to observe and reatin full detail. 
+
+Consider the countries where the beans originated from. How many reviews come from each country of bean origin?
+```{r}
+countries=chocolate|>count(country_of_bean_origin, sort = TRUE)
+print(countries)
+```
+
+3. What is average `rating` scores from reviews of chocolate bars that have Ecuador as `country_of_bean_origin` in this dataset? For this same set of reviews, also calculate (1) the total number of reviews and (2) the standard deviation of the `rating` scores. Your answer should be a new data frame with these three summary statistics in three columns. Label the name of these columns `mean`, `sd`, and `total`.
+```{r}
+ecuador_summary =chocolate|>
+  filter(country_of_bean_origin == "Ecuador")|>
+  summarise(mean = mean(rating),sd = sd(rating),total = n())
+
+ecuador_summary
+```
+
+4. Which company location makes the best chocolate (or has the highest ratings on average) with beans from Ecuador?
+```{r}
+Ecuador_Best = chocolate|>filter(country_of_bean_origin == "Ecuador")|>
+  group_by(company_location)|>summarise(mean_rating = mean(rating))|> slice_max(mean_rating, n = 1, with_ties = TRUE)
+  
+  Ecuador_Best
+```
+
+Calculate the average rating across all country of origins for beans. Which top 3 countries (for bean origin) have the highest ratings on average?
+```{r}
+Ecuador_Top3 = chocolate|>group_by(country_of_bean_origin)|>summarise(mean_rating1 = mean(rating))|> slice_max(mean_rating1, n = 3, with_ties = TRUE)
+  
+  Ecuador_Top3
+```
+
+Following up on the previous problem, now remove any countries of bean origins that have less than 10 chocolate bar reviews. Now, which top 3 countries have the highest ratings on average?
+```{r}
+Ecuador_C10Top3=chocolate|>group_by(country_of_bean_origin)|>filter(n() >= 10)|>
+    summarise(mean_rating2 = mean(rating))|> slice_max(mean_rating2, n = 3, with_ties = TRUE)
+
+Ecuador_C10Top3
+```
+
+For this last part, let’s explore the relationship between percent chocolate and ratings.
+Use the functions in dplyr, tidyr, and lubridate to perform the following steps to the chocolate dataset:
+
+Identify the countries of bean origin with at least 50 reviews. Remove reviews from countries are not in this list.
+Using the variable describing the chocolate percentage for each review, create a new column that groups chocolate percentages into one of four groups: (i) <60%, (ii) >=60 to <70%, (iii) >=70 to <90%, and (iii) >=90% (Hint check out the substr() function in base R and the case_when() function from dplyr – see example below).
+Using the new column described in #2, re-order the factor levels (if needed) to be starting with the smallest percentage group and increasing to the largest percentage group (Hint check out the fct_relevel() function from forcats).
+For each country, make a set of four side-by-side boxplots plotting the groups on the x-axis and the ratings on the y-axis. These plots should be faceted by country.
+```{r, fig.width=10,fig.height=12,out.width="100%"}
+chocolate_50=chocolate|>group_by(country_of_bean_origin)|>filter(n()>=50)|>
+    mutate(cocoa_number=as.numeric(substr(cocoa_percent,1,nchar(cocoa_percent)-1)),coca_group=case_when(cocoa_number<60~"<60%", cocoa_number<70~"60–<70%",cocoa_number<90~"70–<90%", cocoa_number>=90~">=90%"))
+
+chocolate_501= chocolate_50|>ungroup()|>mutate(coca_group = fct_relevel(coca_group,"<60%","60–<70%","70–<90%",">=90%"))
+chocolate_501|>group_by(coca_group)|>summarise(mean_rating = mean(rating))
+
+ggplot(chocolate_501, aes(x = coca_group, y = rating))+geom_boxplot()+facet_wrap(~ country_of_bean_origin,ncol = 3) +
+  labs(title = "Chocolate ratings by cocoa percentage and bean origin",x = "Cocoa percentage",y = "Rating") +theme(axis.text.x = element_text(angle = 60, hjust = 1))+ theme(plot.title = element_text(size = 12))
+```
+
+Chocolate bars contain 60–<70% has the highest rating approximately 3.25, followed by bars containing 70–<90% cocoa at 3.22. Bars containing at least 90% cocoa have the lowest average rating, approximately 2.49. The country mostly aggree on the patterns.
+
+Part 2: Join two datasets together
+```{r}
+library(gapminder)
+country_continent = gapminder_unfiltered |>distinct(country, continent)
+
+chocolate_continent = chocolate|>left_join(country_continent,by = c("country_of_bean_origin" = "country"))|>group_by(country_of_bean_origin)|>filter(n()>= 10)|>ungroup()|>filter(country_of_bean_origin != "Blend")
+
+chocolate_continentP=chocolate_continent|>mutate(continent = case_when(country_of_bean_origin %in% c("Congo", "Sao Tome") ~"Africa", country_of_bean_origin %in% c("St. Lucia", "Trinidad", "U.S.A.") ~"Americas",TRUE ~ continent)) 
+
+ggplot(chocolate_continentP, aes(x = continent, y = rating)) +geom_violin() +labs(
+    title = "Chocolate ratings by continent of bean origin",x = "Continent",y = "Rating")
+```
+
+Part 3: Convert wide data into long data
+We are going to create a set of features for us to plot over time. Use the functions in dplyr and tidyr to perform the following steps to the chocolate dataset:
+
+Create a new set of columns titled beans, sugar, cocoa_butter, vanilla, letchin, and salt that contain a 1 or 0 representing whether or not that review for the chocolate bar contained that ingredient (1) or not (0).
+See this public gist for how to differentiate S vs S* vs Sa using str_detect() from the stringr package.
+
+Create a new set of columns titled char_cocoa, char_sweet, char_nutty, char_creamy, char_roasty, char_earthy that contain a 1 or 0 representing whether or not that the most memorable characteristic for the chocolate bar had that word (1) or not (0). For example, if the word “sweet” appears in the most_memorable_characteristics, then record a 1, otherwise a 0 for that review in the char_sweet column (Hint: check out str_detect() from the stringr package).
+
+For each year (i.e. review_date), calculate the mean value in each new column you created across all reviews for that year. (Hint: If all has gone well thus far, you should have a dataset with 16 rows and 13 columns).
+Convert this wide dataset into a long dataset with a new feature and mean_score column.
+```{r}
+chocolate_ingredient =chocolate|>mutate(
+    beans = case_when(str_detect(ingredients, "B") ~ 1,TRUE ~ 0),
+    sugar = case_when(str_detect(ingredients, "S,|S$") ~ 1,TRUE ~ 0),
+    cocoa_butter = case_when(str_detect(ingredients, "C") ~ 1,TRUE ~ 0),
+    vanilla = case_when(str_detect(ingredients, "V") ~ 1,TRUE ~ 0),
+    letchin = case_when(str_detect(ingredients, "L") ~ 1,TRUE ~ 0),
+    salt = case_when(str_detect(ingredients, "Sa") ~ 1,TRUE ~ 0),
+    char_cocoa = case_when(str_detect(most_memorable_characteristics, "cocoa") ~ 1,TRUE ~ 0),
+    char_sweet = case_when(str_detect(most_memorable_characteristics, "sweet") ~ 1,TRUE ~ 0),
+    char_nutty = case_when(str_detect(most_memorable_characteristics, "nutty") ~ 1,TRUE ~ 0),
+    char_creamy = case_when(str_detect(most_memorable_characteristics, "creamy") ~ 1,TRUE ~ 0),
+    char_roasty = case_when(str_detect(most_memorable_characteristics, "roasty") ~ 1,TRUE ~ 0),
+    char_earthy = case_when(str_detect(most_memorable_characteristics, "earthy") ~ 1,TRUE ~ 0))
+chocolate_eachyear=chocolate_ingredient|>group_by(review_date)|> summarise(
+    mbeans = mean(beans),
+    msugar = mean(sugar),
+    mcocoa_butter = mean(cocoa_butter),
+    mvanilla = mean(vanilla),
+    mletchin = mean(letchin),
+    msalt = mean(salt),
+    mchar_cocoa = mean(char_cocoa),
+    mchar_sweet = mean(char_sweet),
+    mchar_nutty = mean(char_nutty),
+    mchar_creamy = mean(char_creamy),
+    mchar_roasty = mean(char_roasty),
+    mchar_earthy = mean(char_earthy))
+chocolate_long=chocolate_eachyear|>
+  pivot_longer(cols = !review_date,names_to = "feature",values_to = "mean_score")
+
+chocolate_long
+```
+
+Part 4: Data visualization
+
+In this part of the project, we will continue to work with our now tidy song dataset from the previous part.
+
+Tasks
+Use the functions in ggplot2 package to make a scatter plot of the mean_scores (y-axis) over time (x-axis). There should be one plot (facet) for each feature. For full credit, your plot should include:
+
+An overall title for the plot and a subtitle summarizing key trends that you found. Also include a caption in the figure with your name.
+Both the observed points for the mean_score, but also a smoothed non-linear pattern of the trend
+All plots should be shown in the one figure
+There should be an informative x-axis and y-axis label
+```{r,fig.width=12,fig.height=10}
+ggplot(chocolate_long,aes(x=review_date,y=mean_score))+geom_point(color = "black")+
+geom_smooth(method="loess",se=FALSE,color="steelblue")+facet_wrap(~ feature, ncol = 3) +
+  labs(
+    title="Chocolate ingredients and flavor characteristics over time",caption = "Created by: Ruhe Li",x="Review year",y= "Proportion of reviews with the feature")+theme_bw()+theme(plot.title= element_text(size = 16),plot.subtitle = element_text(size = 11),
+    strip.text = element_text(size = 10)
+  )
+```
+
+Part 5: Make the worst plot you can!
+
+This sounds a bit crazy I know, but I want this to try and be FUN! Instead of trying to make a “good” plot, I want you to explore your creative side and make a really awful data visualization in every way. :)
+
+Tasks
+Using the chocolate dataset (or any of the modified versions you made throughout this assignment or anything else you wish you build upon it):
+
+Make the absolute worst plot that you can. You need to customize it in at least 7 ways to make it awful.
+In your document, write 1 - 2 sentences about each different customization you added (using bullets – i.e. there should be at least 7 bullet points each with 1-2 sentences), and how it could be useful for you when you want to make an awesome data visualization.
+```{r}
+ggplot(chocolate, aes(x = review_date, y = rating)) +
+  geom_line(color = "red", linewidth = 4) +
+  geom_point(color = "red", size = 8, alpha = 1) +
+  coord_cartesian(ylim = c(0, 100)) +
+  labs(
+    title = "PROOF: Chocolate gets better every year!",
+    x = "Stuff",
+    y = "Things",)+theme_classic() +
+  theme(plot.title = element_text(size = 32), axis.text.x = element_text(angle = 90))
+```
+
+1. Inappropriate trend lines: I connected individual reviews with a line, the chcolate dataset contains seperate chocolate bars rather than repear measurment of one bar. Lines are better at the data that has contiunous observation or sequence. 
+2. Bad axis range: I expand the y axis to 0-100, which squeezing the ratings into a narrow band and hiding their differences. A better axis range should make relvant variation visible. 
+3. Uninformative axis label: I labeled the axis “Stuff” and “Things,” making it unclear what the numbers represent. A better labels should identify the variables
+4. Misleading title: the title does not support the conclusion. A good title should summarise the finding 
+5. Inapporiate thick lines: The thick lines hide the individual observation and dominate the figure. The line width should emphasis the important data and trend. 
+6. Oversized points: I used oversized points with full opacity, causing overlapping reviews to hide one another. Smaller points or transparency can make nearby observations easier to distinguish.
+7. Indistinguishable colors: I made both the points and lines bright red, making them difficult to distinguish without a closer look. A good graph should use colors that clearly distinguish different elements.
+
+Part 6: Make my plot a better plot!
+Tasks
+1. You need to customize it in at least 7 ways to make it better.
+2. In your document, write 1 - 2 sentences about each different customization you added (using bullets – i.e. there should be at least 7 bullet points each with 1-2 sentences), describing how you improved it.
+```{r, fig.width=10, fig.height=6}
+ggplot(chocolate, aes(x = as.factor(review_date),y=rating,fill= review_date)) +
+  geom_violin(color = "black")+scale_fill_gradient(low = "#D98C8C",high = "#8CAED9",name = "Review year")+
+  labs(title="Distribution of chocolate ratings by review year",subtitle ="Each violin shows the distribution of ratings within a year",caption = "Created by: Ruhe Li",x = "Review year",y = "Chocolate rating")+theme_bw() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),plot.title = element_text(size = 16),axis.title = element_text(size = 12))
+```
+
+1. Added color gradient: I used a scale_fill_gradient to show the progression of review years, Earlier years appear red and later years appear blue.
+2. leaner background: I used theme_bw() to create a white background with grid lines, making the rating values easier to compare.
+3. Impact title and subtitle: I added title and subtitle that clearly state the goal of the plot and what each violin represent. 
+4. Better axis label: I label the axes with “Review year” and “Chocolate rating” instead of using the original variable names.
+5. Clear legend title: I named the color legend “Review year” so readers can understand what the gradient represents.
+6. More readable year labels: I rotated the axis labels by 45 degrees to reduce corwding. 
+7. Larger title sizes: I made the main title larger than the axis titles to create a clear visual significance and make the figure easier to read.
